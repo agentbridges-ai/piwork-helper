@@ -77,7 +77,7 @@ final class UnixSocketServer: @unchecked Sendable {
         address.sun_family = sa_family_t(AF_UNIX)
         withUnsafeMutableBytes(of: &address.sun_path) { destination in
             destination.initializeMemory(as: UInt8.self, repeating: 0)
-            _ = pathBytes.withUnsafeBytes { source in
+            pathBytes.withUnsafeBytes { source in
                 destination.copyBytes(from: source)
             }
         }

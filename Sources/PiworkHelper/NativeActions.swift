@@ -1,6 +1,6 @@
-import AppKit
+@preconcurrency import AppKit
 import Foundation
-import QuickLookUI
+@preconcurrency import QuickLookUI
 import UniformTypeIdentifiers
 
 @MainActor
@@ -104,17 +104,20 @@ final class NativeActionCoordinator: NSObject {
                 "operationId": id,
             ])
         case "file.print":
-            guard let service = NSSharingService(named: .print) else {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            configuration.promptsUserIfNeeded = true
+            configuration.isForPrinting = true
+            NSWorkspace.shared.open(fileURL, configuration: configuration) { _, error in
                 reply([
                     "type": "result",
-                    "ok": false,
-                    "code": "print_unavailable",
-                    "error": "The macOS print service is unavailable.",
+                    "ok": error == nil,
+                    "state": error == nil ? "shown" : "failed",
+                    "operationId": id,
+                    "code": error == nil ? NSNull() : "print_failed",
+                    "error": error?.localizedDescription ?? NSNull(),
                 ])
-                return
             }
-            service.perform(withItems: [fileURL])
-            reply(["type": "result", "ok": true, "state": "shown", "operationId": id])
         case "file.saveAs", "file.revealExport":
             saveAs(
                 fileURL: fileURL,
@@ -230,13 +233,14 @@ final class NativeActionCoordinator: NSObject {
     }
 }
 
+@MainActor
 private protocol NativeActionSession: AnyObject {
     func cancel()
 }
 
 @MainActor
-private final class QuickLookSession: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate,
-    NativeActionSession
+private final class QuickLookSession: NSObject, @preconcurrency QLPreviewPanelDataSource,
+    QLPreviewPanelDelegate, NativeActionSession
 {
     private let fileURL: URL
     private let onFinish: () -> Void
@@ -278,8 +282,8 @@ private final class QuickLookSession: NSObject, QLPreviewPanelDataSource, QLPrev
 }
 
 @MainActor
-private final class ShareSession: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDelegate,
-    NativeActionSession
+private final class ShareSession: NSObject, @preconcurrency NSSharingServicePickerDelegate,
+    NSSharingServiceDelegate, NativeActionSession
 {
     private let fileURL: URL
     private let anchor: NativeAnchor?

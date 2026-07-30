@@ -36,26 +36,32 @@ final class HelperApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-if CommandLine.arguments.contains("--version") {
-    print(helperVersion)
-    exit(EXIT_SUCCESS)
-}
+@main
+struct PiworkHelperMain {
+    @MainActor
+    static func main() throws {
+        if CommandLine.arguments.contains("--version") {
+            print(helperVersion)
+            return
+        }
 
-if CommandLine.arguments.contains("--probe") {
-    let fields: [String: Any] = [
-        "available": true,
-        "helperVersion": helperVersion,
-        "protocolVersion": helperProtocolVersion,
-        "capabilities": helperCapabilities,
-    ]
-    let data = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
-    print(String(decoding: data, as: UTF8.self))
-    exit(EXIT_SUCCESS)
-}
+        if CommandLine.arguments.contains("--probe") {
+            let fields: [String: Any] = [
+                "available": true,
+                "helperVersion": helperVersion,
+                "protocolVersion": helperProtocolVersion,
+                "capabilities": helperCapabilities,
+            ]
+            let data = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
+            print(String(decoding: data, as: UTF8.self))
+            return
+        }
 
-let application = NSApplication.shared
-let delegate = HelperApplicationDelegate()
-application.delegate = delegate
-withExtendedLifetime(delegate) {
-    application.run()
+        let application = NSApplication.shared
+        let delegate = HelperApplicationDelegate()
+        application.delegate = delegate
+        withExtendedLifetime(delegate) {
+            application.run()
+        }
+    }
 }
