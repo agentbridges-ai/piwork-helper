@@ -1,0 +1,45 @@
+name: verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test
+      - name: Build universal app
+        env:
+          PIWORK_HELPER_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0-dev' }}
+          PIWORK_HELPER_BUILD_NUMBER: ${{ github.run_number }}
+          PIWORK_HELPER_REQUIRE_DISTRIBUTION: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '0' }}
+          PIWORK_HELPER_CODESIGN_IDENTITY: ${{ secrets.PIWORK_HELPER_CODESIGN_IDENTITY }}
+          PIWORK_HELPER_NOTARY_PROFILE: ${{ secrets.PIWORK_HELPER_NOTARY_PROFILE }}
+        run: |
+          PIWORK_HELPER_VERSION="${PIWORK_HELPER_VERSION#v}" ./scripts/build-app.sh
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: piwork-helper-macos-universal
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+            dist/*-manifest.json
+
+      - name: Publish release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" \
+            dist/*.tar.gz dist/*.sha256 dist/*-manifest.json --clobber
